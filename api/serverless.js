@@ -7772,6 +7772,36 @@ app.use("/api", (req, res, next) => {
 	}
 	next();
 });
+app.get("/api/health/keepalive", async (req, res) => {
+	const cronSecret = process.env.CRON_SECRET;
+	if (cronSecret) {
+		const authHeader = String(req.headers.authorization || "");
+		const expected = `Bearer ${cronSecret}`;
+		const a = Buffer.from(authHeader);
+		const b = Buffer.from(expected);
+		if (a.length !== b.length || !crypto$1.timingSafeEqual(a, b)) return res.status(401).json({
+			success: false,
+			error: "Unauthorized"
+		});
+	}
+	try {
+		await prisma.setting.findFirst({ select: { id: true } });
+		return res.status(200).json({
+			success: true,
+			status: "ok",
+			db: "connected",
+			timestamp: (/* @__PURE__ */ new Date()).toISOString()
+		});
+	} catch (err) {
+		console.error("[Keepalive Healthcheck Error]", err);
+		return res.status(503).json({
+			success: false,
+			status: "error",
+			db: "unavailable",
+			timestamp: (/* @__PURE__ */ new Date()).toISOString()
+		});
+	}
+});
 app.use(async (req, _res, next) => {
 	try {
 		const authHeader = req.headers.authorization;

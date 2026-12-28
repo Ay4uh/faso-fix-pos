@@ -236,6 +236,39 @@ app.use('/api', (req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
+// Lightweight read-only keep-alive endpoint for Vercel Cron (prevents Supabase free-tier auto-pause)
+app.get('/api/health/keepalive', async (req: Request, res: Response) => {
+  const cronSecret = process.env.CRON_SECRET;
+  if (cronSecret) {
+    const authHeader = String(req.headers.authorization || '');
+    const expected = `Bearer ${cronSecret}`;
+    const a = Buffer.from(authHeader);
+    const b = Buffer.from(expected);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return res.status(401).json({ success: false, error: 'Unauthorized' });
+    }
+  }
+
+  try {
+    // Query a real public table row so PostgreSQL registers genuine user DB activity
+    await prisma.setting.findFirst({ select: { id: true } });
+    return res.status(200).json({
+      success: true,
+      status: 'ok',
+      db: 'connected',
+      timestamp: new Date().toISOString(),
+    });
+  } catch (err) {
+    console.error('[Keepalive Healthcheck Error]', err);
+    return res.status(503).json({
+      success: false,
+      status: 'error',
+      db: 'unavailable',
+      timestamp: new Date().toISOString(),
+    });
+  }
+});
+
 // Session resolution middleware (Authorization: Bearer or HttpOnly SameSite=Strict cookie only)
 app.use(async (req: Request, _res: Response, next: NextFunction) => {
   try {

@@ -8,6 +8,12 @@
       "includeFiles": "prisma/**"
     }
   },
+  "crons": [
+    {
+      "path": "/api/health/keepalive",
+      "schedule": "0 8 * * *"
+    }
+  ],
   "headers": [
     {
       "source": "/((?!assets/|api/).*)",
